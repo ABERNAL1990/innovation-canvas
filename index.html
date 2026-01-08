@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador de Lienzo de Propuesta de Innovación</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #2563eb; /* Azul Académico */
+            --secondary: #1e40af;
+            --bg-panel: #f8fafc;
+            --border: #e2e8f0;
+            --text-main: #1e293b;
+            --text-light: #64748b;
+            --a4-width: 210mm;
+            --a4-height: 297mm; /* Altura base A4 */
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #cbd5e1;
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+            color: var(--text-main);
+        }
+
+        /* --- IZQUIERDA: EDITOR --- */
+        .editor-panel {
+            width: 40%;
+            background: white;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid var(--border);
+            z-index: 10;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.05);
+        }
+
+        .editor-header {
+            padding: 20px;
+            background: white;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .editor-header h2 { font-size: 1.25rem; font-weight: 700; color: var(--secondary); margin-bottom: 5px; }
+        .editor-header p { font-size: 0.85rem; color: var(--text-light); }
+
+        .editor-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 25px;
+            background: var(--bg-panel);
+        }
+
+        /* Estilos de Formulario */
+        .form-group { margin-bottom: 20px; background: white; padding: 15px; border-radius: 8px; border: 1px solid var(--border); }
+        .form-group label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 8px; color: var(--secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+        
+        input[type="text"], textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.9rem;
+            transition: border-color 0.2s;
+        }
+        
+        input[type="text"]:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+        textarea { resize: vertical; min-height: 80px; }
+
+        .char-count { font-size: 0.7rem; text-align: right; color: var(--text-light); margin-top: 4px; }
+        .char-count.limit { color: #ef4444; }
+
+        .btn-download {
+            width: 100%;
+            padding: 15px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: background 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .btn-download:hover { background: var(--secondary); }
+        .btn-download:disabled { background: #94a3b8; cursor: not-allowed; }
+
+        /* --- DERECHA: PREVIEW --- */
+        .preview-panel {
+            flex: 1;
+            padding: 40px;
+            overflow-y: auto;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        /* Simulación Hoja A4 */
+        #a4-canvas {
+            width: var(--a4-width);
+            min-height: var(--a4-height); /* Permite crecer si es necesario */
+            background: white;
+            padding: 20mm; /* Márgenes estándar */
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            position: relative;
+        }
+
+        /* Grid del Reporte en el Canvas */
+        .report-header { border-bottom: 2px solid var(--secondary); padding-bottom: 10px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end; }
+        .report-title { font-size: 24px; font-weight: 700; color: var(--text-main); }
+        .report-meta { font-size: 12px; color: var(--text-light); text-align: right; }
+
+        .canvas-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr; /* 2 Columnas */
+            gap: 20px;
+        }
+
+        .canvas-item {
+            margin-bottom: 5px;
+            background: #fff;
+            /* border: 1px solid #eee; Opcional: recuadros */
+        }
+
+        /* Algunos elementos ocupan todo el ancho */
+        .full-width { grid-column: span 2; }
+
+        .item-label {
+            font-size: 10px;
+            font-weight: 700;
+            color: var(--secondary);
+            text-transform: uppercase;
+            margin-bottom: 4px;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 2px;
+            display: block;
+        }
+
+        .item-content {
+            font-size: 11px; /* Letra legible para A4 */
+            line-height: 1.5;
+            color: #334155;
+            white-space: pre-wrap; /* Mantiene saltos de línea */
+            min-height: 20px;
+        }
+
+        .placeholder-text { color: #cbd5e1; font-style: italic; }
+
+        /* --- RESPONSIVE --- */
+        @media (max-width: 1024px) {
+            body { flex-direction: column; overflow: auto; height: auto; }
+            .editor-panel { width: 100%; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+            .preview-panel { padding: 20px; background: #e2e8f0; }
+            #a4-canvas { width: 100%; max-width: 210mm; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="editor-panel">
+        <div class="editor-header">
+            <h2><i class="fas fa-pen-to-square"></i> Editor de Propuesta</h2>
+            <p>Completa los campos. El PDF se genera automáticamente.</p>
+        </div>
+        
+        <div class="editor-content">
+            <div class="form-group">
+                <label>Título del Proyecto</label>
+                <input type="text" id="in-title" placeholder="Ej: Sistema de Monitoreo IoT..." maxlength="80">
+            </div>
+            <div class="form-group">
+                <label>Estudiante / Grupo</label>
+                <input type="text" id="in-student" placeholder="Nombre de los integrantes..." maxlength="100">
+            </div>
+
+            <div class="form-group">
+                <label>1. Problema</label>
+                <textarea id="in-1" placeholder="Describe en 1-2 frases + 1 indicador clave" maxlength="350" oninput="updateUI(this, 'out-1', 350)"></textarea>
+                <div class="char-count">0/350</div>
+            </div>
+
+            <div class="form-group">
+                <label>2. Usuario / Cliente</label>
+                <textarea id="in-2" placeholder="¿Quién sufre el problema? / ¿Quién decide la compra?" maxlength="250" oninput="updateUI(this, 'out-2', 250)"></textarea>
+                <div class="char-count">0/250</div>
+            </div>
+
+            <div class="form-group">
+                <label>3. Situación Actual</label>
+                <textarea id="in-3" placeholder="¿Cómo se resuelve hoy en día?" maxlength="300" oninput="updateUI(this, 'out-3', 300)"></textarea>
+                <div class="char-count">0/300</div>
+            </div>
+
+            <div class="form-group">
+                <label>4. Propuesta de Innovación</label>
+                <textarea id="in-4" placeholder="¿Qué cambia con tu solución?" maxlength="400" oninput="updateUI(this, 'out-4', 400)"></textarea>
+                <div class="char-count">0/400</div>
+            </div>
+
+            <div class="form-group">
+                <label>5. Diferenciador</label>
+                <textarea id="in-5" placeholder="2-3 razones que lo hacen único" maxlength="300" oninput="updateUI(this, 'out-5', 300)"></textarea>
+                <div class="char-count">0/300</div>
+            </div>
+
+            <div class="form-group">
+                <label>6. Tecnología Habilitadora 4.0</label>
+                <textarea id="in-6" placeholder="Menciona 1-2 tecnologías y su rol específico" maxlength="300" oninput="updateUI(this, 'out-6', 300)"></textarea>
+                <div class="char-count">0/300</div>
+            </div>
+
+            <div class="form-group">
+                <label>7. Hipótesis</label>
+                <textarea id="in-7" placeholder="Mínimo 3 hipótesis a validar" maxlength="400" oninput="updateUI(this, 'out-7', 400)"></textarea>
+                <div class="char-count">0/400</div>
+            </div>
+
+            <div class="form-group">
+                <label>8. MVP / Experimento</label>
+                <textarea id="in-8" placeholder="Plan para 2 semanas" maxlength="300" oninput="updateUI(this, 'out-8', 300)"></textarea>
+                <div class="char-count">0/300</div>
+            </div>
+
+            <div class="form-group">
+                <label>9. KPIs con Meta</label>
+                <textarea id="in-9" placeholder="2-3 indicadores clave de desempeño" maxlength="200" oninput="updateUI(this, 'out-9', 200)"></textarea>
+                <div class="char-count">0/200</div>
+            </div>
+
+            <div class="form-group">
+                <label>10. Mercado / Beneficio</label>
+                <textarea id="in-10" placeholder="Breve descripción del impacto" maxlength="250" oninput="updateUI(this, 'out-10', 250)"></textarea>
+                <div class="char-count">0/250</div>
+            </div>
+
+            <div class="form-group">
+                <label>11. Riesgos + Mitigación</label>
+                <textarea id="in-11" placeholder="2 riesgos principales y cómo reducirlos" maxlength="300" oninput="updateUI(this, 'out-11', 300)"></textarea>
+                <div class="char-count">0/300</div>
+            </div>
+
+            <div class="form-group">
+                <label>12. Próximo Paso</label>
+                <textarea id="in-12" placeholder="Acción inmediata a tomar" maxlength="150" oninput="updateUI(this, 'out-12', 150)"></textarea>
+                <div class="char-count">0/150</div>
+            </div>
+        </div>
+
+        <div style="padding: 20px; border-top: 1px solid var(--border); background: white;">
+            <button class="btn-download" onclick="downloadPDF()" id="btn-download">
+                <i class="fas fa-file-pdf"></i> Descargar PDF (A4)
+            </button>
+        </div>
+    </div>
+
+    <div class="preview-panel">
+        <div id="a4-canvas">
+            <div class="report-header">
+                <div style="width: 70%">
+                    <div class="item-label">PROYECTO DE INNOVACIÓN</div>
+                    <div class="report-title" id="out-title">Sin Título</div>
+                </div>
+                <div class="report-meta">
+                    <strong>Autor(es):</strong> <span id="out-student">Pendiente</span><br>
+                    <strong>Fecha:</strong> <span id="out-date"></span>
+                </div>
+            </div>
+
+            <div class="canvas-grid">
+                
+                <div class="canvas-item full-width">
+                    <span class="item-label">1. Problema e Indicador</span>
+                    <div class="item-content" id="out-1"><span class="placeholder-text">...</span></div>
+                </div>
+
+                <div class="canvas-item">
+                    <span class="item-label">2. Usuario / Cliente</span>
+                    <div class="item-content" id="out-2"><span class="placeholder-text">...</span></div>
+                </div>
+
+                <div class="canvas-item">
+                    <span class="item-label">3. Situación Actual</span>
+                    <div class="item-content" id="out-3"><span class="placeholder-text">...</span></div>
+                </div>
+
+                <div class="canvas-item full-width">
+                    <span class="item-label">4. Propuesta de Innovación</span>
+                    <div class="item-content" id="out-4"><span class="placeholder-text">...</span></div>
+                </div>
+
+                <div class="canvas-item">
+                    <span class="item-label">5. Diferenciador</span>
+                    <div class="item-content" id="out-5"><span class="placeholder-text">...</span></div>
+                </div>
+
+                <div class="canvas-item">
+                    <span class="item-label">6. Tecnología Habilitadora 4.0</span>
+                    <div class="item-content" id="out-6"><span class="placeholder-text">...</span></div>
+                </div>
+
+                <div class="canvas-item full-width">
+                    <span class="item-label">7. Hipótesis Clave</span>
+                    <div class="item-content" id="out-7"><span class="placeholder-text">...</span></div>
+                </div>
+
+                <div class="canvas-item">
+                    <span class="item-label">8. MVP / Experimento (2 semanas)</span>
+                    <div class="item-content" id="out-8"><span class="placeholder-text">...</span></div>
+                </div>
+
+                <div class="canvas-item">
+                    <span class="item-label">9. KPIs con Meta</span>
+                    <div class="item-content" id="out-9"><span class="placeholder-text">...</span></div>
+                </div>
+
+                <div class="canvas-item">
+                    <span class="item-label">10. Mercado / Beneficio</span>
+                    <div class="item-content" id="out-10"><span class="placeholder-text">...</span></div>
+                </div>
+
+                <div class="canvas-item">
+                    <span class="item-label">11. Riesgos + Mitigación</span>
+                    <div class="item-content" id="out-11"><span class="placeholder-text">...</span></div>
+                </div>
+
+                <div class="canvas-item full-width">
+                    <span class="item-label">12. Próximo Paso</span>
+                    <div class="item-content" id="out-12"><span class="placeholder-text">...</span></div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 1. Inicialización de Fecha
+        document.getElementById('out-date').innerText = new Date().toLocaleDateString('es-ES');
+
+        // 2. Listeners para Título y Estudiante (sin contador)
+        document.getElementById('in-title').addEventListener('input', (e) => {
+            const val = e.target.value;
+            document.getElementById('out-title').innerText = val ? val : 'Sin Título';
+        });
+
+        document.getElementById('in-student').addEventListener('input', (e) => {
+            const val = e.target.value;
+            document.getElementById('out-student').innerText = val ? val : 'Pendiente';
+        });
+
+        // 3. Función Genérica de Actualización (Texto y Contadores)
+        function updateUI(inputElement, outputId, limit) {
+            const text = inputElement.value;
+            const outputElement = document.getElementById(outputId);
+            const counterElement = inputElement.nextElementSibling; // El div .char-count
+
+            // Actualizar Vista Previa
+            if (text.trim() === "") {
+                outputElement.innerHTML = '<span class="placeholder-text">...</span>';
+            } else {
+                outputElement.innerText = text;
+            }
+
+            // Actualizar Contador
+            const currentLength = text.length;
+            counterElement.innerText = `${currentLength}/${limit}`;
+            
+            if (currentLength >= limit) {
+                counterElement.classList.add('limit');
+            } else {
+                counterElement.classList.remove('limit');
+            }
+        }
+
+        // 4. Lógica de Generación de PDF
+        window.jsPDF = window.jspdf.jsPDF;
+
+        async function downloadPDF() {
+            const btn = document.getElementById('btn-download');
+            const originalText = btn.innerHTML;
+            
+            // Estado de carga
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando...';
+
+            const element = document.getElementById('a4-canvas');
+            
+            try {
+                // Captura de alta calidad (scale 2)
+                const canvas = await html2canvas(element, {
+                    scale: 2,
+                    useCORS: true,
+                    scrollY: -window.scrollY // Fix para scroll issue
+                });
+
+                const imgData = canvas.toDataURL('image/png');
+                
+                // Dimensiones A4 en mm
+                const pdfWidth = 210;
+                const pdfHeight = 297; 
+                
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                
+                // Calcular dimensiones de la imagen para que encaje en el ancho del PDF
+                const imgProps = pdf.getImageProperties(imgData);
+                const componentWidth = pdfWidth;
+                const componentHeight = (imgProps.height * componentWidth) / imgProps.width;
+
+                // Lógica de Paginación Simple
+                // Si el contenido es más alto que una página A4...
+                if (componentHeight > pdfHeight) {
+                    // Opción A: Escalar para ajustar (Fit to Page) si no se pasa por mucho (ej. 10%)
+                    if (componentHeight < (pdfHeight * 1.1)) {
+                         pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight); // Forzar ajuste
+                    } else {
+                        // Opción B: Si es muy largo, lo dividimos (aunque html2canvas a veces corta texto)
+                        // Para este caso académico, preferimos ajustar a una página larga o permitir 2 páginas
+                        // Añadimos la imagen completa, jsPDF creará una página muy larga o cortará.
+                        // MEJOR SOLUCIÓN UX: Crear 2 páginas manualmente si es necesario, 
+                        // pero aquí haremos "Fit Width" y dejaremos que fluya si el usuario imprimió mucho texto.
+                        
+                        let heightLeft = componentHeight;
+                        let position = 0;
+
+                        pdf.addImage(imgData, 'PNG', 0, position, componentWidth, componentHeight);
+                        heightLeft -= pdfHeight;
+
+                        while (heightLeft > 0) {
+                            position = heightLeft - componentHeight;
+                            pdf.addPage();
+                            pdf.addImage(imgData, 'PNG', 0, position, componentWidth, componentHeight);
+                            heightLeft -= pdfHeight;
+                        }
+                    }
+                } else {
+                    // Si cabe en una página, ponerlo tal cual
+                    pdf.addImage(imgData, 'PNG', 0, 0, componentWidth, componentHeight);
+                }
+
+                pdf.save('propuesta-innovacion.pdf');
+
+            } catch (error) {
+                console.error("Error al generar PDF:", error);
+                alert("Hubo un error al generar el PDF. Por favor intenta de nuevo.");
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+            }
+        }
+    </script>
+</body>
+</html>
